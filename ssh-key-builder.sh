@@ -1,20 +1,20 @@
 #!/bin/bash
 
-#Run this on your client (PC), and refer to README.md for details
-#Help/options function
+# Run this on your client, and refer to README.md for details
+# Help/options function
 Help()
 {
     echo ""
     echo "Syntax: ./ssh-key-builder.sh [-h|-l|-v]"
     echo "Options:"
     echo ""
-    
+
     echo "---ABOUT---"
     echo "l     Display license."
     echo "h     Print this Help."
     echo "v     Print software version and exit."
     echo ""
-    
+
     echo "---BASIC USE---"
     echo "Running without options will do the following:"
     echo "1. Show keys on local system."
@@ -38,7 +38,7 @@ License()
 
 Version()
 {
-    echo "Version 2.0-beta, Sept. 2025"
+    echo "Version 2.0, Dec. 2026"
 }
 
 Show()
@@ -51,17 +51,17 @@ Show()
 
 Create()
 {
-    #Create the keys, defining key as variable for script to automate import
+    # Create the keys, defining key as variable for script to automate import
     echo "Creating key..."
     read -r -p "Enter the name of your new key:" filename
-    #Makes sure key is built in correct folder
-    ssh-keygen -f ~/.ssh/"${filename}" 
+    # Makes sure key is built in correct folder
+    ssh-keygen -f ~/.ssh/"${filename}"
 }
 
 Export()
 {
-    #if filename for key is not defined, ask for the name.
-    #optionally show the keys if desired
+    # if filename for key is not defined, ask for the name.
+    # optionally show the keys if desired
 
     var=""
         if [ -n "$filename" ]; then
@@ -72,86 +72,59 @@ Export()
             echo ""
         else
             Show
-            read -r -p "Enter the name of the key you wish to export:" filename 
+            read -r -p "Enter the name of the key to export:" filename
     fi
 
-    #Define login string as variable to work with script
+    # Define login string as variable to work with script
     echo "Now that you have created a key it can be imported to the server."
     read -r -p "Enter the username to use in SSH (like dietpi):" username
     read -r -p "Enter the server IP Address (like 192.168.101.201):" IP
     echo "The default port for SSH is 22."
 
-    #Support for custom SSH ports
+    # Support for custom SSH ports
     while true; do
         read -r -p "Are you using a port different than 22 on your server? [Y/N] " yn
             case $yn in
             [Yy]* ) read -r -p "Enter your port here:" port && break;;
-            [Nn]* ) echo "Okay, we are using port 22 then." && port="22" && break ;;
-            * ) echo "If you are unsure, you probably use port 22." ;;
+            [Nn]* ) echo "Using port 22..." && port="22" && break ;;
+            * ) echo "Most servers use port 22, which can be selected with 'Y'." ;;
         esac
     done
 
     identity="${username}@$IP"
 
-    #Support for Dropbear servers
-    #OpenSSH uses ssh-copy-id, Dropbear is manual since ssh-copy-id on Dropbear uses OpenWRT defaults
-    while true; do
-        read -r -p "Is your server using OpenSSH or Dropbear? [O/D] " od
-            case $od in
-            [Oo]* ) 
-                    echo "Copying your key to the server..."
-                    #Copies key with set parameters
-                    ssh-copy-id -i ~/.ssh/"${filename}".pub -p "$port" "$identity"
-                    echo "Done."
 
-                    #Extra check for correct permissions, creates extra login prompt but worth it...
-                    echo "Configuring host server..."
-                    ssh -p "$port" "$identity" "sudo chmod 700 ~/.ssh; sudo chmod 600 ~/.ssh/authorized_keys; sudo chown ${username}:${username} ~/.ssh/authorized_keys"
-                    echo "Done."
+# Copy SSH keys to the server
+# Doing this manually since ssh-copy-id behaves inconsistently on some shells.
 
-                    #Creates/adds to client ssh config file so key is correctly used
-                    echo "Configuring client..."
-                    echo "Host ${IP}">>~/.ssh/config
-                    echo "IdentityFile ~/.ssh/${filename}">>~/.ssh/config
-                    echo "Port ${port}">>~/.ssh/config
-                    echo "Done."
-                    break;;
+# `ssh -p` could be used *once* here, but then troubleshooting/reading would be rather difficult...
+# End result is clean but requires 2 connections to be made
+# Thanks to Dietpi's Joulinar & trendy for support
 
-            [Dd]* )
-                    #I could use ssh -p *once* here, but then troubleshooting/reading would be rather difficult...
-                    #End result is clean but requires 2 connections to be made
-                    #Thanks to Dietpi's Joulinar & trendy for support
+# Move public key to server
+ssh -p "$port" "$identity" "mkdir -p ~/.ssh; tee -a ~/.ssh/authorized_keys" < ~/.ssh/"${filename}".pub
 
-                    #Move public key to Dropbear server
-                    ssh -p "$port" "$identity" "mkdir -p ~/.ssh; tee -a ~/.ssh/authorized_keys" < ~/.ssh/"${filename}".pub
+# Set the correct permissions for Dropbear server to accept keys as valid
+ssh -p "$port" "$identity" "sudo chmod 700 ~/.ssh; sudo chmod 600 ~/.ssh/authorized_keys; sudo chown ${username}:${username} ~/.ssh/authorized_keys"
 
-                    #Set the correct permissions for Dropbear server to accept keys as valid
-                    ssh -p "$port" "$identity" "sudo chmod 700 ~/.ssh; sudo chmod 600 ~/.ssh/authorized_keys; sudo chown ${username}:${username} ~/.ssh/authorized_keys"
+# Make config file so client can use correct key for server
+echo "Host ${IP}">>~/.ssh/config
+echo "IdentityFile ~/.ssh/${filename}">>~/.ssh/config
+echo "Port ${port}">>~/.ssh/config
+echo "Done"
 
-                    #Make config file so OpenSSH client can use correct key for Dropbear server
-                    echo "Host ${IP}">>~/.ssh/config
-                    echo "IdentityFile ~/.ssh/${filename}">>~/.ssh/config
-                    echo "Port ${port}">>~/.ssh/config
-
-                    echo "Done"
-                    break;;
-        
-            * ) echo "O selects OpenSSH, D selects Dropbear.";;
-        esac
-    done
-
-    #Ask if another server needs this key, rerun Export if needed
+    # Ask if another server needs this key, rerun Export if needed
     while true; do
         read -r -p "echo 'Should the key be sent to more servers?' [Y/N] " yn
             case $yn in
-            [Yy]* ) 
+            [Yy]* )
                     echo "OK, starting new key export."
                     Export
                     break;;
 
             [Nn]* ) echo 'No additional servers needed, exiting.'
                     echo ''
-                    #exit completely
+                    # exit completely
                     exit;;
             * ) echo 'Yes or No?' ;;
         esac
@@ -168,7 +141,7 @@ if [ $# -eq 0 ]
 fi
 
 
-#Handle the Help options so they work...
+# Handle the Help options so they work...
 while getopts ":hlvsce" option; do
     case $option in
         h) # display Help
@@ -195,14 +168,14 @@ while getopts ":hlvsce" option; do
             Export
             exit;;
 
-            \?) #Catch all other options/statements
+            \?) # Catch all other options/statements
             echo "Error: Invalid option."
             echo "Consult help with: './ssh-key-builder.sh -h'"
             exit;;
         esac
 done
 
-#Ask user if new session is desired
+# Ask user if new session is desired
 while true; do
     read -r -p "Do you want to start an SSH session with your new key? [Y/N]" yn
         case $yn in
